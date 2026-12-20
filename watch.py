@@ -74,15 +74,32 @@ def matches(item):
     return True
 
 
+def tg(method, **params):
+    data = urllib.parse.urlencode(params).encode()
+    with urllib.request.urlopen(f"https://api.telegram.org/bot{TG_TOKEN}/{method}", data=data, timeout=30) as r:
+        return json.loads(r.read())
+
+
+def announce_chat_id():
+    """Senza TELEGRAM_CHAT_ID: trova la chat di chi ha scritto al bot e gli manda il suo chat ID."""
+    chats = {u["message"]["chat"]["id"] for u in tg("getUpdates").get("result", []) if "message" in u}
+    if not chats:
+        print("TELEGRAM_CHAT_ID mancante: scrivi un messaggio al bot su Telegram.")
+    for cid in chats:
+        tg("sendMessage", chat_id=cid, text=f"Il tuo chat ID è:\n{cid}\n\nCopialo nel secret TELEGRAM_CHAT_ID su GitHub.")
+        print("Chat ID inviato su Telegram.")
+
+
 def notify(text):
     print(text)
     if not (TG_TOKEN and TG_CHAT):
         return
-    data = urllib.parse.urlencode({"chat_id": TG_CHAT, "text": text, "disable_web_page_preview": "true"}).encode()
-    urllib.request.urlopen(f"https://api.telegram.org/bot{TG_TOKEN}/sendMessage", data=data, timeout=30).read()
+    tg("sendMessage", chat_id=TG_CHAT, text=text, disable_web_page_preview="true")
 
 
 def main():
+    if TG_TOKEN and not TG_CHAT:
+        announce_chat_id()
     items = [i for i in parse(fetch(URL)) if matches(i)]
     seen = set(json.loads(STATE.read_text())) if STATE.exists() else None
     current = {i["id"] for i in items}
